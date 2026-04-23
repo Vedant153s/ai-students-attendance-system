@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AI Face Attendance | Real‑time Recognition & Reports</title>
+    <!-- TensorFlow.js and Face-API.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.18.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #0b0f1a 0%, #141a2c 100%);
+            margin: 0;
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #edf2ff;
+        }
+        .main-container {
+            max-width: 1500px;
+            width: 100%;
+            background: rgba(12, 16, 28, 0.75);
+            backdrop-filter: blur(4px);
+            border-radius: 2rem;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08);
+            padding: 1.8rem;
+        }
+        h1 {
+            font-size: 1.9rem;
+            font-weight: 700;
+            margin: 0 0 0.2rem 0;
+            background: linear-gradient(130deg, #c0e0ff, #b794f4);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .subhead {
+            color: #9aa9c1;
+            margin-bottom: 1.5rem;
+            border-left: 3px solid #6d8aff;
+            padding-left: 14px;
+            font-size: 0.9rem;
+        }
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 0.9fr;
+            gap: 1.5rem;
+        }
+        @media (max-width: 950px) {
+            .two-col { grid-template-columns: 1fr; gap: 1.2rem; }
+        }
+        .card {
+            background: rgba(10, 13, 24, 0.7);
+            backdrop-filter: blur(8px);
+            border-radius: 1.5rem;
+            padding: 1.2rem;
+            border: 1px solid rgba(255,255,255,0.08);
+            transition: all 0.2s;
+        }
+        .video-area {
+            position: relative;
+            border-radius: 1.2rem;
+            overflow: hidden;
+            background: #000000;
+            aspect-ratio: 4 / 3;
+            margin-top: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            display: block;
+        }
+        #overlayCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none;
+            transform: scaleX(-1);
+        }
+        .status-chip {
+            background: #0a0e18;
+            padding: 5px 12px;
+            border-radius: 40px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .flex-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        button, .btn {
+            background: #262c44;
+            border: none;
+            color: white;
+            padding: 8px 18px;
+            border-radius: 40px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        button.primary {
+            background: #5f7ef2;
+            box-shadow: 0 2px 8px rgba(95,126,242,0.3);
+        }
+        button.primary:hover { background: #4c6ad9; transform: translateY(-1px); }
+        button.danger { background: #c4446c; }
+        button.danger:hover { background: #ab2e55; }
+        button.warning { background: #d9772c; }
+        input {
+            background: #1a1f32;
+            border: 1px solid #2e3a55;
+            padding: 8px 16px;
+            border-radius: 40px;
+            color: white;
+            outline: none;
+            width: 200px;
+        }
+        .register-group {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin: 15px 0 10px;
+        }
+        .badge-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+            max-height: 140px;
+            overflow-y: auto;
+        }
+        .person-badge {
+            background: #1e253e;
+            border-radius: 40px;
+            padding: 4px 12px;
+            font-size: 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .person-badge button {
+            background: none;
+            padding: 0 5px;
+            font-size: 1rem;
+            color: #ff98b2;
+        }
+        .attendance-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+        .attendance-table th, .attendance-table td {
+            text-align: left;
+            padding: 8px 6px;
+            border-bottom: 1px solid #2a2f46;
+        }
+        .scroll-table {
+            max-height: 280px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .threshold-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.75rem;
+        }
+        input[type="range"] {
+            width: 140px;
+            background: #2a2f46;
+        }
+        .feedback {
+            background: #0b0f1c;
+            padding: 6px 12px;
+            border-radius: 28px;
+            font-size: 0.75rem;
+            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .error-box {
+            background: #ffd8d8;
+            color: #a1223a;
+            border-radius: 1rem;
+            padding: 8px 12px;
+            font-size: 0.75rem;
+        }
+        hr {
+            border-color: #2a2f46;
+            margin: 12px 0;
+        }
+        .footer-btns {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .retry-btn {
+            background: #2c3e66;
+            margin-left: 8px;
+        }
+    </style>
+</head>
+<body>
+<div class="main-container">
+    <div class="flex-row">
+        <div>
+            <h1>📸 FACIAL ATTENDANCE AI</h1>
+            <div class="subhead">Real‑time face recognition · automatic marking · CSV reports</div>
+        </div>
+        <div class="status-chip" id="globalStatus">⚙️ initializing...</div>
+    </div>
+
+    <div class="two-col">
+        <!-- LEFT PANEL: CAMERA + REGISTRATION -->
+        <div class="card">
+            <div class="flex-row">
+                <span>🎥 Live Recognition Feed</span>
+                <div class="threshold-row">
+                    <span>🎯 threshold:</span>
+                    <input type="range" id="thresholdSlider" min="0.35" max="0.7" step="0.01" value="0.55">
+                    <span id="thresholdValue">0.55</span>
+                </div>
+            </div>
+            <div class="video-area">
+                <video id="video" autoplay muted playsinline></video>
+                <canvas id="overlayCanvas"></canvas>
+            </div>
+            <div class="feedback" id="liveFeedback">
+                <span>🔍</span> Waiting for camera & models...
+            </div>
+            <div class="register-group">
+                <input type="text" id="personName" placeholder="Full name (e.g., John Doe)" autocomplete="off">
+                <button id="registerBtn" class="primary">📸 Register Face</button>
+                <button id="resetAllBtn" class="warning">🗑️ Reset All Data</button>
+            </div>
+            <div>
+                <strong>👥 Registered individuals (<span id="regCount">0</span>)</strong>
+                <div id="registeredList" class="badge-list"></div>
+            </div>
+            <div class="feedback" style="background:#0f1422; margin-top:12px;">
+                💡 <strong>How to use:</strong> 1) Allow camera. 2) Wait for "Models Ready". 3) Enter name & click Register. 4) Recognized faces auto-mark attendance (once per day).
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL: ATTENDANCE LOGS + REPORTS -->
+        <div class="card">
+            <div class="flex-row">
+                <span>📋 Attendance Logs (auto-marked)</span>
+                <div>
+                    <button id="exportCsvBtn" class="primary">📎 Export CSV</button>
+                    <button id="clearLogsBtn" class="danger">🗑️ Clear Logs</button>
+                </div>
+            </div>
+            <div class="scroll-table">
+                <table class="attendance-table">
+                    <thead>
+                        <tr><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
+                    </thead>
+                    <tbody id="attendanceBody">
+                        <tr><td colspan="4" style="text-align:center;">No records yet</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <hr>
+            <div class="flex-row">
+                <span>📊 Session Summary</span>
+                <button id="refreshSummaryBtn">🔄 Refresh</button>
+            </div>
+            <div id="summaryStats" style="background:#0b0e18; border-radius: 1rem; padding: 10px; font-size:0.8rem;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ======================= GLOBALS =======================
+    let modelsReady = false;
+    let videoElement = document.getElementById('video');
+    let overlayCanvas = document.getElementById('overlayCanvas');
+    let canvasCtx = overlayCanvas.getContext('2d');
+    let detectionLoop = null;
+    let processing = false;
+    let cameraActive = false;
+
+    // Known persons: { name, descriptor: Float32Array }
+    let knownPersons = [];
+    // Attendance logs: { name, dateStr, timeStr, timestamp }
+    let attendanceLogs = [];
+
+    let recognitionThreshold = 0.55;   // distance threshold
+
+    // Storage keys
+    const PERSONS_STORAGE = "face_att_system_persons";
+    const LOGS_STORAGE = "face_att_system_logs";
+
+    // ======================= HELPERS & UI =======================
+    function savePersonsToLocal() {
+        const data = knownPersons.map(p => ({
+            name: p.name,
+            descriptor: Array.from(p.descriptor)
+        }));
+        localStorage.setItem(PERSONS_STORAGE, JSON.stringify(data));
+        updateRegisteredUI();
+    }
+
+    function saveLogsToLocal() {
+        localStorage.setItem(LOGS_STORAGE, JSON.stringify(attendanceLogs));
+        renderAttendanceTable();
+        updateSummaryStats();
+    }
+
+    function loadFromLocalStorage() {
+        const storedPersons = localStorage.getItem(PERSONS_STORAGE);
+        if(storedPersons) {
+            try {
+                const parsed = JSON.parse(storedPersons);
+                knownPersons = parsed.map(p => ({
+                    name: p.name,
+                    descriptor: new Float32Array(p.descriptor)
+                }));
+            } catch(e) { console.warn(e); }
+        }
+        const storedLogs = localStorage.getItem(LOGS_STORAGE);
+        if(storedLogs) {
+            try {
+                attendanceLogs = JSON.parse(storedLogs);
+            } catch(e) { console.warn(e); }
+        }
+        updateRegisteredUI();
+        renderAttendanceTable();
+        updateSummaryStats();
+    }
+
+    function updateRegisteredUI() {
+        const container = document.getElementById('registeredList');
+        const countSpan = document.getElementById('regCount');
+        countSpan.innerText = knownPersons.length;
+        if(knownPersons.length === 0) {
+            container.innerHTML = '<div style="font-size:0.7rem; color:#8592b5;">👈 No faces registered. Use the form above.</div>';
+            return;
+        }
+        container.innerHTML = knownPersons.map((p, idx) => `
+            <div class="person-badge">
+                👤 ${escapeHtml(p.name)}
+                <button data-idx="${idx}" class="deletePersonBtn" style="background:transparent;">✖️</button>
+            </div>
+        `).join('');
+        document.querySelectorAll('.deletePersonBtn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = parseInt(btn.getAttribute('data-idx'));
+                if(!isNaN(idx)) {
+                    knownPersons.splice(idx, 1);
+                    savePersonsToLocal();
+                }
+            });
+        });
+    }
+
+    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+    function renderAttendanceTable() {
+        const tbody = document.getElementById('attendanceBody');
+        if(attendanceLogs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">📭 No attendance records yet</td></tr>';
+            return;
+        }
+        const sorted = [...attendanceLogs].reverse();
+        tbody.innerHTML = sorted.map(log => `
+            <tr>
+                <td>${escapeHtml(log.name)}</td>
+                <td>${log.dateStr}</td>
+                <td>${log.timeStr}</td>
+                <td>✅ Present</td>
+            </tr>
+        `).join('');
+    }
+
+    function updateSummaryStats() {
+        const div = document.getElementById('summaryStats');
+        if(attendanceLogs.length === 0) {
+            div.innerHTML = `📌 No attendance taken yet. Show your face to auto-mark.`;
+            return;
+        }
+        const uniquePeople = new Set(attendanceLogs.map(l => l.name)).size;
+        const uniqueDays = new Set(attendanceLogs.map(l => l.dateStr)).size;
+        const last = attendanceLogs[attendanceLogs.length-1];
+        div.innerHTML = `✅ Total logs: ${attendanceLogs.length} &nbsp;| 👥 Unique attendees: ${uniquePeople} &nbsp;| 🗓️ Days: ${uniqueDays}<br>🕒 Last marked: ${last ? last.name + ' at ' + last.timeStr : '—'}`;
+    }
+
+    // Mark attendance only once per person per day
+    function markAttendanceIfNew(name) {
+        const now = new Date();
+        const dateStr = now.toISOString().split('T')[0];
+        const timeStr = now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+        const alreadyMarked = attendanceLogs.some(log => log.name === name && log.dateStr === dateStr);
+        if(!alreadyMarked) {
+            attendanceLogs.push({
+                name: name,
+                timestamp: now.toISOString(),
+                dateStr: dateStr,
+                timeStr: timeStr,
+                status: "Present"
+            });
+            saveLogsToLocal();
+            // show live feedback for 2 seconds
+            const fbDiv = document.getElementById('liveFeedback');
+            fbDiv.innerHTML = `✅ Marked ${name} present at ${timeStr}`;
+            setTimeout(() => {
+                if(document.getElementById('liveFeedback').innerHTML.includes('Marked'))
+                    document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+            }, 1800);
+        } else {
+            const fbDiv = document.getElementById('liveFeedback');
+            if(!fbDiv.innerHTML.includes('already')) {
+                fbDiv.innerHTML = `👋 ${name} already marked today`;
+                setTimeout(() => {
+                    if(document.getElementById('liveFeedback').innerHTML.includes('already'))
+                        document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+                }, 1500);
+            }
+        }
+    }
+
+    // ======================= FACE MATCHING =======================
+    function matchFace(descriptor) {
+        if(knownPersons.length === 0) return null;
+        let bestMatch = null;
+        let bestDistance = 1.0;
+        for(const person of knownPersons) {
+            const distance = faceapi.euclideanDistance(descriptor, person.descriptor);
+            if(distance < bestDistance && distance <= recognitionThreshold) {
+                bestDistance = distance;
+                bestMatch = person.name;
+            }
+        }
+        return bestMatch ? { name: bestMatch, distance: bestDistance } : null;
+    }
+
+    // ======================= REGISTRATION =======================
+    async function registerFace() {
+        const nameInput = document.getElementById('personName');
+        const name = nameInput.value.trim();
+        if(!name) {
+            alert("❌ Please enter a name.");
+            return;
+        }
+        if(!modelsReady) {
+            alert("⏳ AI models are still loading. Please wait a moment.");
+            return;
+        }
+        if(!videoElement.videoWidth || !cameraActive) {
+            alert("📷 Camera not active. Click 'Retry Camera' or reload and allow permissions.");
+            return;
+        }
+        // detect single face
+        const detection = await faceapi.detectSingleFace(videoElement, new faceapi.TinyFaceDetectorOptions())
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+        if(!detection) {
+            alert("😞 No face detected. Please face the camera clearly and ensure good lighting.");
+            return;
+        }
+        // check duplicate name
+        const existingIndex = knownPersons.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+        if(existingIndex !== -1) {
+            if(confirm(`⚠️ "${name}" already exists. Overwrite face data?`)) {
+                knownPersons[existingIndex] = { name: name, descriptor: detection.descriptor };
+                savePersonsToLocal();
+                alert(`✅ Face data updated for ${name}.`);
+                nameInput.value = '';
+                return;
+            } else return;
+        }
+        knownPersons.push({ name: name, descriptor: detection.descriptor });
+        savePersonsToLocal();
+        alert(`🎉 Successfully registered ${name}!`);
+        nameInput.value = '';
+        document.getElementById('liveFeedback').innerHTML = `📸 Registered ${name} - now recognizable!`;
+        setTimeout(() => {
+            if(document.getElementById('liveFeedback').innerHTML.includes('Registered'))
+                document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+        }, 2000);
+    }
+
+    // ======================= CORE DETECTION LOOP =======================
+    async function runDetection() {
+        if(!modelsReady || !cameraActive || !videoElement.videoWidth || processing) return;
+        processing = true;
+        try {
+            const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+            const detections = await faceapi.detectAllFaces(videoElement, options)
+                .withFaceLandmarks()
+                .withFaceDescriptors();
+            
+            const videoWidth = videoElement.videoWidth;
+            const videoHeight = videoElement.videoHeight;
+            if(videoWidth === 0 || videoHeight === 0) { processing=false; return; }
+            overlayCanvas.width = videoWidth;
+            overlayCanvas.height = videoHeight;
+            canvasCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            
+            if(detections.length === 0) {
+                canvasCtx.fillStyle = "#ffffffb3";
+                canvasCtx.font = "14px 'Segoe UI'";
+                canvasCtx.fillText("👀 No face", 20, 40);
+                processing=false;
+                return;
+            }
+            
+            const resized = faceapi.resizeResults(detections, { width: videoWidth, height: videoHeight });
+            faceapi.draw.drawDetections(overlayCanvas, resized);
+            faceapi.draw.drawFaceLandmarks(overlayCanvas, resized);
+            
+            let anyRecognized = false;
+            for(let i=0; i<resized.length; i++) {
+                const originalDesc = detections[i].descriptor;
+                const match = matchFace(originalDesc);
+                const box = resized[i].detection.box;
+                let label = "❓ Unknown";
+                let color = "#ff8888";
+                if(match) {
+                    label = `${match.name} (${match.distance.toFixed(2)})`;
+                    color = "#72ff9e";
+                    anyRecognized = true;
+                    markAttendanceIfNew(match.name);
+                } else {
+                    label = "👤 Unknown";
+                }
+                canvasCtx.fillStyle = color;
+                canvasCtx.font = "bold 15px 'Segoe UI'";
+                const textWidth = canvasCtx.measureText(label).width;
+                canvasCtx.fillRect(box.x, box.y - 22, textWidth + 12, 22);
+                canvasCtx.fillStyle = "#000000";
+                canvasCtx.fillText(label, box.x + 4, box.y - 6);
+            }
+            if(anyRecognized) {
+                if(!document.getElementById('liveFeedback').innerHTML.includes('Marked')) {
+                    document.getElementById('liveFeedback').innerHTML = `✅ Recognized & auto-marking active`;
+                    setTimeout(() => {
+                        if(document.getElementById('liveFeedback').innerHTML.includes('auto-marking'))
+                            document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+                    }, 1200);
+                }
+            } else {
+                if(knownPersons.length === 0)
+                    document.getElementById('liveFeedback').innerHTML = `📌 No registered faces. Please register first.`;
+                else
+                    document.getElementById('liveFeedback').innerHTML = `🔍 Detected ${detections.length} face(s) | none matched (try lower threshold)`;
+            }
+        } catch(err) {
+            console.warn("Detection error", err);
+        } finally {
+            processing = false;
+        }
+    }
+
+    // ======================= CAMERA INITIALIZATION (USER FRIENDLY) =======================
+    async function initCamera() {
+        try {
+            // Stop any existing tracks
+            if(videoElement.srcObject) {
+                let oldTracks = videoElement.srcObject.getTracks();
+                oldTracks.forEach(track => track.stop());
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } });
+            videoElement.srcObject = stream;
+            await new Promise((resolve) => {
+                videoElement.onloadedmetadata = () => {
+                    videoElement.play();
+                    resolve();
+                };
+            });
+            cameraActive = true;
+            document.getElementById('globalStatus').innerHTML = "📷 Camera active";
+            // start detection loop
+            if(detectionLoop) clearInterval(detectionLoop);
+            detectionLoop = setInterval(() => { runDetection(); }, 450);
+        } catch(err) {
+            console.error("Camera error", err);
+            cameraActive = false;
+            document.getElementById('globalStatus').innerHTML = "❌ Camera access denied";
+            document.getElementById('liveFeedback').innerHTML = "⚠️ Camera permission denied. Click 'Retry Camera' or allow permissions.";
+            // Add a retry button dynamically if not present
+            let retryBtn = document.getElementById('retryCameraBtn');
+            if(!retryBtn) {
+                const feedbackDiv = document.getElementById('liveFeedback');
+                const btn = document.createElement('button');
+                btn.id = 'retryCameraBtn';
+                btn.innerText = '📷 Retry Camera';
+                btn.className = 'retry-btn';
+                btn.style.marginLeft = '10px';
+                btn.onclick = () => { initCamera(); };
+                feedbackDiv.appendChild(btn);
+            }
+        }
+    }
+
+    // ======================= LOAD FACE-API MODELS (RELIABLE) =======================
+    async function loadModels() {
+        const statusSpan = document.getElementById('globalStatus');
+        statusSpan.innerHTML = "⏳ Loading AI models (face detection, recognition)...";
+        const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+        try {
+            await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+            modelsReady = true;
+            statusSpan.innerHTML = "✅ AI models ready | Face recognition online";
+            document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+            // start camera after models are loaded
+            await initCamera();
+        } catch(err) {
+            console.error("Model loading error", err);
+            statusSpan.innerHTML = "⚠️ Model load failed! Check internet connection.";
+            document.getElementById('liveFeedback').innerHTML = "❌ Could not load face models. Please check your network and reload.";
+        }
+    }
+
+    // ======================= UTILITIES & RESET =======================
+    function exportCSV() {
+        if(attendanceLogs.length === 0) { alert("No attendance records to export."); return; }
+        const headers = ["Name", "Date", "Time", "Status"];
+        const rows = attendanceLogs.map(log => [log.name, log.dateStr, log.timeStr, log.status]);
+        const csvContent = [headers, ...rows].map(row => row.join(",")).join("\n");
+        const blob = new Blob([csvContent], {type: "text/csv"});
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = `attendance_${new Date().toISOString().slice(0,19)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function clearLogsOnly() {
+        if(confirm("Delete all attendance logs? (registered faces will remain)")) {
+            attendanceLogs = [];
+            saveLogsToLocal();
+            renderAttendanceTable();
+            updateSummaryStats();
+            document.getElementById('liveFeedback').innerHTML = "🗑️ Attendance logs cleared.";
+            setTimeout(() => {
+                document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+            }, 1500);
+        }
+    }
+
+    function fullReset() {
+        if(confirm("⚠️ COMPLETE RESET: This will delete ALL registered faces AND attendance records. Continue?")) {
+            knownPersons = [];
+            attendanceLogs = [];
+            savePersonsToLocal();
+            saveLogsToLocal();
+            updateRegisteredUI();
+            renderAttendanceTable();
+            updateSummaryStats();
+            document.getElementById('liveFeedback').innerHTML = "🔄 System reset. Register new faces.";
+        }
+    }
+
+    // ======================= EVENT LISTENERS & THRESHOLD =======================
+    const slider = document.getElementById('thresholdSlider');
+    const thresholdSpan = document.getElementById('thresholdValue');
+    slider.addEventListener('input', (e) => {
+        recognitionThreshold = parseFloat(e.target.value);
+        thresholdSpan.innerText = recognitionThreshold.toFixed(2);
+        document.getElementById('liveFeedback').innerHTML = `🎯 threshold updated to ${recognitionThreshold.toFixed(2)}`;
+        setTimeout(() => {
+            if(document.getElementById('liveFeedback').innerHTML.includes('threshold updated'))
+                document.getElementById('liveFeedback').innerHTML = `🎯 Face recognition active | threshold ${recognitionThreshold}`;
+        }, 1000);
+    });
+
+    document.getElementById('registerBtn').addEventListener('click', registerFace);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
+    document.getElementById('clearLogsBtn').addEventListener('click', clearLogsOnly);
+    document.getElementById('resetAllBtn').addEventListener('click', fullReset);
+    document.getElementById('refreshSummaryBtn').addEventListener('click', () => {
+        renderAttendanceTable();
+        updateSummaryStats();
+    });
+
+    // Start everything: load stored data, then models
+    loadFromLocalStorage();
+    loadModels();
+
+    // On page unload, release camera
+    window.addEventListener('beforeunload', () => {
+        if(detectionLoop) clearInterval(detectionLoop);
+        if(videoElement.srcObject) {
+            let tracks = videoElement.srcObject.getTracks();
+            tracks.forEach(t => t.stop());
+        }
+    });
+</script>
+</body>
+</html>
